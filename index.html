@@ -129,15 +129,15 @@
 
             <div id="audio-output" class="hidden pt-4">
                  <p class="text-base font-medium text-white/90 mb-2 text-center">Listen to the result:</p>
-                 <div class="flex flex-col sm:flex-row items-center gap-4">
-                    <audio id="audio-player" controls class="w-full"></audio>
-                    <a id="download-button" href="#" download="ShaanTastic_Audio.wav" class="w-full sm:w-auto flex-shrink-0 px-6 py-2 bg-white/80 text-blue-700 font-semibold rounded-lg shadow-md hover:bg-white focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800 focus:ring-white transition-all duration-200 transform hover:scale-105 flex items-center justify-center gap-2 text-sm">
-                        <i data-lucide="download" class="w-4 h-4"></i>
-                        Download
-                    </a>
+                <audio id="audio-player" controls class="w-full"></audio>
+                <div class="mt-4 text-center">
+                    <button id="download-button" class="w-full md:w-auto px-6 py-2 bg-green-500 text-white font-semibold rounded-lg shadow-lg hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800 focus:ring-green-400 transition-all duration-200 transform hover:scale-105 flex items-center justify-center gap-2 text-base">
+                        <i data-lucide="download" class="w-5 h-5"></i>
+                        Download Audio
+                    </button>
                 </div>
             </div>
-            </div>
+        </div>
         <footer class="text-center text-white/70 text-sm py-4">
             <p>Developed By Shan Shaikh</p>
         </footer>
@@ -154,10 +154,11 @@
         const statusMessage = document.getElementById('status-message');
         const audioOutput = document.getElementById('audio-output');
         const audioPlayer = document.getElementById('audio-player');
-        const downloadButton = document.getElementById('download-button'); // NEW: Reference to download button
+        const downloadButton = document.getElementById('download-button');
+
+        let currentAudioUrl = null;
 
         const voices = [
-            // Female Voices
             { name: 'Sana Khan', apiName: 'Zephyr', description: 'Bright', gender: 'Female' },
             { name: 'Maria D\'Souza', apiName: 'Puck', description: 'Upbeat', gender: 'Female' },
             { name: 'Fatima Sheikh', apiName: 'Charon', description: 'Firm', gender: 'Female' },
@@ -177,8 +178,6 @@
             { name: 'Neha Joshi', apiName: 'Pulcherrima', description: 'Friendly', gender: 'Female' },
             { name: 'Siya Verma', apiName: 'Achird', description: 'Gentle', gender: 'Female' },
             { name: 'Aisha Begum', apiName: 'Sadachbia', description: 'Lively', gender: 'Female' },
-
-            // Male Voices
             { name: 'Rohan Verma', apiName: 'Fenrir', description: 'Excitable', gender: 'Male' },
             { name: 'David Kumar', apiName: 'Orus', description: 'Firm', gender: 'Male' },
             { name: 'Kabir Singh', apiName: 'Algieba', description: 'Smooth', gender: 'Male' },
@@ -191,34 +190,22 @@
             { name: 'Raj Malhotra', apiName: 'Sulafat', description: 'Warm', gender: 'Male' }
         ];
 
-        // Populate the voice dropdown with gender groups
         function populateVoices() {
-            voiceSelect.innerHTML = ''; // Clear existing options
-
-            const genderGroups = {
-                Female: document.createElement('optgroup'),
-                Male: document.createElement('optgroup')
-            };
+            voiceSelect.innerHTML = '';
+            const genderGroups = { Female: document.createElement('optgroup'), Male: document.createElement('optgroup') };
             genderGroups.Female.label = 'Female Voices';
             genderGroups.Male.label = 'Male Voices';
-
             voices.forEach(voice => {
                 const option = document.createElement('option');
-                option.value = voice.name; // Value is the display name
+                option.value = voice.name;
                 option.textContent = `${voice.name} (${voice.description})`;
-                
-                if (voice.gender === 'Female') {
-                    genderGroups.Female.appendChild(option);
-                } else {
-                    genderGroups.Male.appendChild(option);
-                }
+                if (voice.gender === 'Female') genderGroups.Female.appendChild(option);
+                else genderGroups.Male.appendChild(option);
             });
-
             voiceSelect.appendChild(genderGroups.Female);
             voiceSelect.appendChild(genderGroups.Male);
         }
         
-        // Helper to convert base64 to ArrayBuffer
         function base64ToArrayBuffer(base64) {
             const binaryString = window.atob(base64);
             const len = binaryString.length;
@@ -229,41 +216,29 @@
             return bytes.buffer;
         }
 
-        // Helper to convert PCM to WAV
         function pcmToWav(pcmData, sampleRate) {
-            const numChannels = 1;
-            const bytesPerSample = 2; // 16-bit
-            const blockAlign = numChannels * bytesPerSample;
-            const byteRate = sampleRate * blockAlign;
-            const dataSize = pcmData.length * bytesPerSample;
+            const numChannels = 1, bytesPerSample = 2, blockAlign = numChannels * bytesPerSample;
+            const byteRate = sampleRate * blockAlign, dataSize = pcmData.length * bytesPerSample;
             const buffer = new ArrayBuffer(44 + dataSize);
             const view = new DataView(buffer);
-
-            // RIFF header
             view.setUint32(0, 0x52494646, false); // "RIFF"
             view.setUint32(4, 36 + dataSize, true);
             view.setUint32(8, 0x57415645, false); // "WAVE"
-            // "fmt " sub-chunk
             view.setUint32(12, 0x666d7420, false); // "fmt "
-            view.setUint32(16, 16, true); // Sub-chunk size
-            view.setUint16(20, 1, true); // Audio format (1 for PCM)
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
             view.setUint16(22, numChannels, true);
             view.setUint32(24, sampleRate, true);
             view.setUint32(28, byteRate, true);
             view.setUint16(32, blockAlign, true);
-            view.setUint16(34, bytesPerSample * 8, true); // Bits per sample
-            // "data" sub-chunk
+            view.setUint16(34, bytesPerSample * 8, true);
             view.setUint32(36, 0x64617461, false); // "data"
             view.setUint32(40, dataSize, true);
-
-            // PCM data
             for (let i = 0; i < pcmData.length; i++) {
                 view.setInt16(44 + i * 2, pcmData[i], true);
             }
-
             return new Blob([view], { type: 'audio/wav' });
         }
-
 
         async function handleSpeak() {
             const text = textInput.value.trim();
@@ -276,26 +251,24 @@
             loader.classList.remove('hidden');
             statusMessage.textContent = '';
             audioOutput.classList.add('hidden');
+            if (currentAudioUrl) {
+                URL.revokeObjectURL(currentAudioUrl);
+            }
+            currentAudioUrl = null;
 
             const selectedVoiceName = voiceSelect.value;
             const selectedVoice = voices.find(v => v.name === selectedVoiceName);
             const styleGuidance = styleInput.value.trim();
-            const apiVoiceName = selectedVoice.apiName;
-            
-            // KEY CHANGE 1: The API key is gone from here. It's now secure.
 
-            // KEY CHANGE 2: The URL now points to our secure Netlify function.
             const apiUrl = `/.netlify/functions/generate-speech`;
-
-            // KEY CHANGE 3: The payload is now a simple object for our function.
+            
             const payload = {
                 text: text,
-                voice: apiVoiceName,
+                voice: selectedVoice.apiName,
                 style: styleGuidance
             };
             
             try {
-                // The fetch call now sends the payload to our own secure function
                 let response = await fetch(apiUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -303,32 +276,39 @@
                 });
                 
                 if (!response.ok) {
-                    const errorData = await response.json();
-                    throw new Error(errorData.error || `Request failed with status ${response.status}`);
+                   const errorData = await response.json();
+                   throw new Error(errorData.error || `Request failed with status ${response.status}`);
                 }
                 
                 const result = await response.json();
                 
-                const parts = result?.candidates?.[0]?.content?.parts;
+                const candidate = result?.candidates?.[0];
+                if (!candidate) {
+                    console.error('API response did not contain any candidates:', result);
+                    throw new Error('Received an invalid response from the API.');
+                }
+                // Check for safety issues and provide a clear error
+                if (candidate.finishReason === 'SAFETY') {
+                    throw new Error('The request was blocked for safety reasons. Please modify the text.');
+                }
+                
+                const parts = candidate.content?.parts;
                 const audioPart = parts?.find(p => p.inlineData && p.inlineData.mimeType.startsWith('audio/'));
 
-                if (!audioPart) {
-                    throw new Error('Invalid or missing audio data in the API response.');
-                }
+                if (!audioPart) throw new Error('Invalid or missing audio data in the API response.');
                 
                 const audioData = audioPart.inlineData.data;
                 const mimeType = audioPart.inlineData.mimeType;
-                
                 const sampleRateMatch = mimeType.match(/rate=(\d+)/);
                 const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1], 10) : 24000;
                 
                 const pcmData = base64ToArrayBuffer(audioData);
                 const pcm16 = new Int16Array(pcmData);
                 const wavBlob = pcmToWav(pcm16, sampleRate);
-                const audioUrl = URL.createObjectURL(wavBlob);
                 
-                audioPlayer.src = audioUrl;
-                downloadButton.href = audioUrl; // NEW: Set the href for the download link
+                currentAudioUrl = URL.createObjectURL(wavBlob);
+                
+                audioPlayer.src = currentAudioUrl;
                 audioOutput.classList.remove('hidden');
                 audioPlayer.play();
 
@@ -341,9 +321,22 @@
             }
         }
 
-        speakButton.addEventListener('click', handleSpeak);
+        function handleDownload() {
+            if (!currentAudioUrl) {
+                alert("Please generate an audio file first!");
+                return;
+            }
+            const link = document.createElement('a');
+            link.href = currentAudioUrl;
+            link.download = 'ShaanTastic-Speech.wav';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
 
-        // Initial setup
+        speakButton.addEventListener('click', handleSpeak);
+        downloadButton.addEventListener('click', handleDownload);
+
         window.onload = () => {
             populateVoices();
         };
@@ -351,3 +344,4 @@
     </script>
 </body>
 </html>
+
